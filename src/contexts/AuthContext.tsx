@@ -1,7 +1,7 @@
 import React, { useContext, useState, useEffect, type ReactNode } from 'react';
 import { auth, db } from '../firebase/config';
 import { 
-  type User,
+  type User, 
   signInWithEmailAndPassword, 
   createUserWithEmailAndPassword, 
   signOut, 
@@ -10,7 +10,7 @@ import {
   GoogleAuthProvider,
   updateProfile
 } from 'firebase/auth';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, onSnapshot } from 'firebase/firestore';
 
 interface AuthContextType {
   currentUser: User | null;
@@ -82,30 +82,33 @@ export function AuthProvider({ children }: AuthProviderProps) {
   }
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+    const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
       setCurrentUser(user);
       
       if (user) {
-        // Fetch user data from Firestore
-        try {
-          const userDoc = await getDoc(doc(db, 'users', user.uid));
-          if (userDoc.exists()) {
-            setUserData(userDoc.data());
-          } else {
-            setUserData(null);
+        // Listen to user data changes
+        const unsubscribeUser = onSnapshot(
+          doc(db, 'users', user.uid),
+          (doc) => {
+            if (doc.exists()) {
+              setUserData(doc.data());
+            }
+            setLoading(false);
+          },
+          (error) => {
+            console.error('Error fetching user data:', error);
+            setLoading(false);
           }
-        } catch (error) {
-          console.error('Error fetching user data:', error);
-          setUserData(null);
-        }
+        );
+        
+        return () => unsubscribeUser();
       } else {
         setUserData(null);
+        setLoading(false);
       }
-      
-      setLoading(false);
     });
 
-    return unsubscribe;
+    return unsubscribeAuth;
   }, []);
 
   const value = {
